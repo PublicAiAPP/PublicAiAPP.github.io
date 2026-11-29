@@ -1,103 +1,100 @@
-# 📹 家用監視器（iPhone 當鏡頭、掃 QR Code 監看）
+# FamilyCam — turn a spare iPhone into a home camera
 
-用一支 iPhone 當監視鏡頭，其他 iPhone／iPad 連上同一個 Wi-Fi 後輸入 4 位數配對碼（或掃描 QR Code），就能即時監看。
-不需要安裝 App，也不需要電腦，整個系統是一個放在 GitHub Pages 上的網頁。
+[繁體中文說明 → README.zh-TW.md](README.zh-TW.md)
 
-## 功能
+Use one iPhone as a camera and watch it live from other iPhones / iPads.
+No app, no account, no cloud storage — it is just a web page.
+The interface is currently in Traditional Chinese; button names are given below in both languages.
 
-- 📷 **鏡頭端**：前後鏡頭切換、畫質 480p／720p／1080p、麥克風開關、省電黑畫面、鏡頭命名
-- 📺 **監看端**：分割畫面（最多 6 支鏡頭），點一下放大，可以聽聲音
-- 🏃 **移動偵測**：警示音加紅框閃爍、靈敏度 1～10、移動紀錄（記錄時間與鏡頭）
-- 🔑 **免掃描加入**：同一個 Wi-Fi 的裝置在首頁點「加入監看」，選擇房間、輸入配對碼即可（只需一次）
-- 🔐 **安全**：QR Code 內含 128 位元隨機密鑰，監看端必須通過 HMAC 驗證，鏡頭才會送出影像
-- 🔁 **自動重連**：鏡頭重新整理、網路短暫中斷後會自動恢復
+**Try it:** <https://publicaiapp.github.io/>
 
-## 介面設計
+![Home, camera, viewer and join screens](docs/screenshots/overview.jpg)
 
-採用 iOS 27（WWDC 2026）改良版 Liquid Glass 設計語言：控制列為浮在畫面上的半透明玻璃、底部單（Sheet）視窗、分組清單首頁；首頁跟隨系統淺色／深色，監看與鏡頭畫面固定深色。圖示為自繪線條圖示（`icons/sprite.svg`）。
+## Features
 
-## 運作原理
+- 📷 **Camera:** front / back switch, 480p · 720p · 1080p (auto-falls back to 720p if the phone can't encode 1080p), mic on/off, black-screen power saving, camera names
+- 📺 **Viewer:** split view for up to 6 cameras, tap to enlarge, listen to audio
+- 🏃 **Motion detection:** block-based, catches small movements such as a crawling baby; alarm with adjustable length (1–60 s) and sound (beep / siren / chime), big "Stop alarm" button, event log, live sensitivity meter
+- 🔑 **Easy joining**
+  - Same Wi-Fi: tap **加入監看** (Join) on the home page and enter the 4-digit PIN shown on the camera
+  - Anywhere: enter the 12-character **remote code**, or open a **share link** sent via LINE / iMessage
+  - Or scan the QR code
+- 🎨 iOS 27 "Liquid Glass" style UI, light / dark home page
+- 🔁 Auto-reconnect and auto-update (no stale cache on home-screen web apps)
 
-```
- 鏡頭 iPhone ──(1) 配對訊息──▶ PeerJS 公用配對伺服器 ◀──(1)── 監看 iPad
-      │                                                         ▲
-      └────────(2) 影像／聲音：在家中 Wi-Fi 內直接傳送 ─────────┘
-```
-
-1. 配對伺服器（免費的 0.peerjs.com）只負責讓裝置「找到彼此」，只交換很少量的連線資訊。
-2. 影像和聲音透過 WebRTC 加密，在裝置之間直接傳送，**不會上傳到雲端**。
-3. 配對伺服器只看得到房間代號（由密鑰雜湊而來），看不到密鑰本身。
-
-## 部署到 GitHub Pages（只需做一次）
-
-1. 登入 <https://github.com>，點右上角 **＋ › New repository**。
-2. Repository name 填 `home-cam`（任意名稱都可以），選 **Public**，按 **Create repository**。
-3. 在新的儲存庫頁面點 **uploading an existing file**，把這個資料夾裡的**所有檔案和子資料夾**拖進去
-   （包含 `css`、`js`、`vendor`、`icons` 資料夾），再按 **Commit changes**。
-   > 用電腦瀏覽器拖曳最方便。手機的 Safari 無法上傳資料夾，可以請 Claude 直接幫你推送。
-4. 到儲存庫的 **Settings › Pages**，Source 選 **Deploy from a branch**，Branch 選 **main**、資料夾選 **/ (root)**，按 **Save**。
-5. 等 1～2 分鐘，網址會是：`https://你的帳號.github.io/home-cam/`
-
-## 使用方式
-
-1. **鏡頭**：在要當鏡頭的 iPhone 上用 **Safari** 開啟上面的網址 › 「這台當鏡頭」› 開始拍攝 › 允許相機與麥克風。
-2. **監看**（兩種方式擇一）：
-   - 連上**同一個 Wi-Fi**，打開網址 › 「加入監看」› 選擇房間 › 輸入鏡頭畫面上方 鑰匙圖示旁的 4 位數配對碼
-   - 或用「相機」App 掃描鏡頭畫面上的「監看」QR Code
-   
-   加入過一次之後，首頁會出現「繼續監看」，直接點就好。
-3. **加鏡頭**：用另一支 iPhone 掃描「加入其他鏡頭」QR Code，監看端會自動多出一個畫面。
-4. 小技巧：在 Safari 點 **分享 › 加入主畫面**，之後就能像 App 一樣一鍵開啟。
-
-## ⚠️ iPhone 當鏡頭的注意事項
-
-- **必須停留在拍攝頁面，螢幕不能鎖定**。這是 iOS 的限制：網頁一進入背景，相機就會被關閉。
-  - 接上充電器
-  - 「設定 › 螢幕顯示與亮度 › 自動鎖定」設為**永不**
-  - 想省電可以用「黑畫面」（月亮按鈕），畫面全黑但仍在拍攝，連點兩下回到畫面
-- 不要用 LINE、Facebook 等 App 的內建瀏覽器開啟，請用 Safari。
-- 移動偵測在監看端計算，**監看頁面必須開著、在畫面上**才會發出提醒。
-- 每支鏡頭最多同時 4 台監看裝置（避免拍攝手機過熱）。
-
-## 沒有 Wi-Fi 時（4G／5G）
-
-| 方式 | 是否可行 | 流量 |
-|---|---|---|
-| 一支手機開**個人熱點**，其他裝置連上熱點 | ✅ 最推薦，等同在同一個 Wi-Fi | 幾乎不花流量（影像在熱點內傳送） |
-| 鏡頭和監看端各自用 4G／5G（遠端監看） | ⚠️ 可能可以，不保證 | 720p 約每小時 0.8 GB |
-
-各自用行動網路時，電信業者常常會擋掉兩台手機直接連線。這時影像會經過 PeerJS 內建的免費公用中繼伺服器（TURN）轉送，但速度與穩定性都不保證。
-如果需要穩定的遠端監看，可以在 `js/config.js` 設定自己的 TURN 伺服器（例如 Cloudflare 或 Metered 的免費方案）。
-
-## 配對碼的安全機制
-
-- 只有對外 IP 相同（同一台路由器後面）的裝置，才找得到房間。
-- 鏡頭端會檢查連線是否真的走區域網路，從外網或經過中繼伺服器的連線一律拒絕。
-- 每輸錯 5 次會鎖定，鎖定時間逐次加倍（1、2、4、8… 分鐘），無法用猜的。
-- 配對碼由房間密鑰推算，同一個房間的所有鏡頭顯示相同的配對碼；「建立新房間」後會換一組。
-- 公司、學校或「訪客 Wi-Fi」常會封鎖裝置互連，這時請改用 QR Code。
-
-## 常見問題
-
-- **按「加入監看」找不到鏡頭**：確認兩台連在同一個 Wi-Fi（不能一台用行動網路），而且鏡頭畫面上方有顯示 鑰匙與配對碼；找不到時可以改用 QR Code。
-
-- **一直顯示「正在尋找鏡頭」**：確認鏡頭 iPhone 停在拍攝頁面、狀態是綠燈「上線中」；也可以在監看端重新掃描 QR Code。
-- **想讓舊的 QR Code 失效**：在鏡頭端「設定（齒輪按鈕） › 建立新房間」，所有裝置都需要重新掃描。
-- **聽不到警示音**：點監看端底部的移動偵測按鈕 › 「測試警示音」；iOS 16.4 以前的版本請關閉靜音鍵。
-- **配對伺服器暫時故障**：已經連上的畫面會繼續播放；新連線要等伺服器恢復後自動重連。
-
-## 檔案結構
+## How it works
 
 ```
-index.html        首頁（選擇當鏡頭或監看）
-camera.html       鏡頭端
-viewer.html       監看端
-js/config.js      配對伺服器／TURN 設定（一般不用改）
-js/common.js      共用：密鑰、驗證、QR Code、警示音
-js/camera.js      鏡頭端邏輯
-js/viewer.js      監看端邏輯（含移動偵測）
-js/join.js        首頁「加入監看」（同 Wi-Fi 搜尋＋配對碼）
-css/style.css     樣式
-vendor/           PeerJS 1.5.5、qrcode-generator 2.0.4（MIT 授權）
-icons/            主畫面圖示
+ Camera iPhone ──(1) pairing messages──▶ PeerJS signaling server ◀──(1)── Viewer iPad
+       │                                                                     ▲
+       └──────────(2) encrypted audio/video, directly between devices ───────┘
 ```
+
+1. A public PeerJS server only introduces the devices to each other (small signaling messages).
+2. Audio and video go **peer-to-peer over WebRTC**, encrypted end to end. Nothing is uploaded or recorded.
+3. Motion detection runs on the viewer, so the camera phone does no extra work.
+
+See [SECURITY.md](SECURITY.md) for the full security model.
+
+## Use it
+
+1. On the camera iPhone, open the site in **Safari** → **這台當鏡頭** (use as camera) → **開始拍攝** (start), and allow camera + microphone.
+2. On another iPhone / iPad:
+   - same Wi-Fi: **加入監看** (join) → pick the room → enter the 4-digit PIN, or
+   - away from home: **加入監看** → **輸入遠端配對碼** (enter remote code), or open a share link, or scan the QR code.
+3. Tip: in Safari, **Share → Add to Home Screen** to open it like an app.
+
+### iPhone limitations
+
+- The camera iPhone must **stay on the camera page with the screen on** — iOS stops the camera when the screen locks or you switch apps. Keep it charging and set *Auto-Lock* to *Never*. Use the 🌙 black-screen button to save power.
+- Motion alarms only sound while the viewer page is open and on screen.
+- Viewing over 4G/5G works, but video may go through a public TURN relay with no speed guarantee.
+
+## Deploy your own copy
+
+It is a static site — any HTTPS host works. With GitHub Pages:
+
+1. **Fork** this repository.
+2. (Optional) rename the fork to `<your-name>.github.io` for a short URL.
+3. **Settings → Pages →** *Deploy from a branch*, branch `main`, folder `/ (root)` → **Save**.
+4. Open `https://<your-name>.github.io/<repo>/` after a minute or two.
+
+When you change files, bump the number in both `version.json` and `APP_VERSION` in `js/common.js`, and the `?v=` query in the HTML files, so installed home-screen apps pick up the update.
+
+### Configuration
+
+`js/config.js` lets you use your own [PeerJS server](https://github.com/peers/peerjs-server) and STUN/TURN servers (e.g. for reliable remote viewing). Defaults work out of the box.
+
+### Local development
+
+Camera access needs a secure context, so serve the folder over `https://` or `http://localhost`:
+
+```bash
+python3 -m http.server 8080
+```
+
+## Project structure
+
+```
+index.html        home page (choose camera / join)
+camera.html       camera
+viewer.html       viewer
+js/common.js      shared: keys, auth, QR, alarm, motion core, update check
+js/camera.js      camera logic
+js/viewer.js      viewer logic (incl. motion detection)
+js/join.js        "Join": same-Wi-Fi discovery + PIN, remote code
+js/config.js      signaling / TURN settings
+css/style.css     styles
+icons/            app icons and line-icon sprite
+vendor/           PeerJS 1.5.5, qrcode-generator 2.0.4 (MIT)
+```
+
+## Responsible use
+
+This project is for watching **your own home**, children, elderly relatives or pets.
+Do not record or monitor people without their knowledge or consent, and follow the
+privacy and surveillance laws where you live. The authors accept no liability for misuse.
+
+## License
+
+[MIT](LICENSE) © 2026 PublicAiAPP. Bundled third-party code: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
