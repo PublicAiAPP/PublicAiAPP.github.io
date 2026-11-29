@@ -390,3 +390,5 @@ body.alarming .dock { visibility: hidden; }
 .note .remote-code { font-size: 15px; letter-spacing: .5px; }
 .link-btn { background: transparent; min-height: 40px; padding: 8px 4px; font-size: 15px; width: 100%; }
 .remote-input { letter-spacing: 3px; text-indent: 0; font-size: 26px; text-transform: uppercase; }
+.remote-state { font-size: 13px; color: var(--orange); }
+.remote-state.ok { color: var(--green); }

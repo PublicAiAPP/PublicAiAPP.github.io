@@ -587,8 +587,10 @@
     lobby.conns.add(conn);
     let attempts = 0;
     let ok = false;
-    const closeTimer = setTimeout(() => conn.close(), 120000);
-    const cleanup = () => { clearTimeout(closeTimer); lobby.conns.delete(conn); };
+    const cleanup = () => { clearTimeout(closeTimer); clearTimeout(openTimer); lobby.conns.delete(conn); };
+    const closeTimer = setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } cleanup(); }, 120000);
+    const openTimer = setTimeout(() => { if (!conn.open) { try { conn.close(); } catch (e) { /* ignore */ } cleanup(); } }, 20000);
+    conn.on('iceStateChanged', (st) => { if (st === 'failed' || st === 'closed') { try { conn.close(); } catch (e) { /* ignore */ } cleanup(); } });
     conn.on('close', cleanup);
     conn.on('error', cleanup);
     conn.on('open', async () => {
@@ -633,19 +635,26 @@
   const remote = { base: await C.remoteLobbyBase(remoteCode), peer: null, timer: null };
   document.querySelectorAll('.remote-code').forEach((x) => { x.textContent = C.formatRemoteCode(remoteCode); });
 
+  function setRemoteState(ok) {
+    const x = $('#remoteState');
+    if (x) { x.textContent = ok ? '已就緒' : '連線中…'; x.classList.toggle('ok', ok); }
+  }
+
   function startRemoteLobby(n) {
     clearTimeout(remote.timer);
     remote.timer = null;
     if (remote.peer) killPeer(remote.peer);
     const p = new window.Peer(`${remote.base}-${n}`, C.peerOptions());
     remote.peer = p;
+    setRemoteState(false);
+    p.on('open', () => { if (remote.peer === p && !p.__dead) setRemoteState(true); });
     const retry = (delay) => {
       if (remote.peer !== p || p.__dead || remote.timer) return;
       remote.timer = setTimeout(() => startRemoteLobby(1), delay);
     };
     p.on('connection', (conn) => onRemoteConn(conn));
     p.on('call', (c) => { try { c.close(); } catch (e) { /* ignore */ } });
-    p.on('disconnected', () => retry(15000));
+    p.on('disconnected', () => { setRemoteState(false); retry(15000); });
     p.on('error', (err) => {
       if (remote.peer !== p || p.__dead) return;
       const t = err && err.type;
@@ -661,11 +670,14 @@
     remoteConns++;
     const nonce = C.randomId();
     let done = false;
-    const closeTimer = setTimeout(() => conn.close(), 60000);
-    const cleanup = () => { if (done) return; done = true; remoteConns--; clearTimeout(closeTimer); };
+    // 注意：PeerJS 在連線尚未建立時呼叫 close() 不會觸發 close 事件，所以逾時一定要自己釋放名額
+    const cleanup = () => { if (done) return; done = true; remoteConns--; clearTimeout(closeTimer); clearTimeout(openTimer); };
+    const closeTimer = setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } cleanup(); }, 60000);
+    const openTimer = setTimeout(() => { if (!conn.open) { try { conn.close(); } catch (e) { /* ignore */ } cleanup(); } }, 20000);
     conn.on('close', cleanup);
     conn.on('error', cleanup);
-    conn.on('open', () => safeSend(conn, { t: 'rhello', nonce, tag, name: displayName(), p: C.PROTOCOL }));
+    conn.on('open', () => { clearTimeout(openTimer); safeSend(conn, { t: 'rhello', nonce, tag, name: displayName(), p: C.PROTOCOL }); });
+    conn.on('iceStateChanged', (st) => { if (st === 'failed' || st === 'closed') { try { conn.close(); } catch (e) { /* ignore */ } cleanup(); } });
     let checking = false;
     conn.on('data', async (msg) => {
       if (!msg || msg.t !== 'rjoin' || checking || typeof msg.mac !== 'string') return;

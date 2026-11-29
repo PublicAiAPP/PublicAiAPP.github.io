@@ -52,7 +52,7 @@
       b.className = 'room';
       const names = [...r.names.values()];
       b.innerHTML = '<span class="row-icon blue">' + C.icon('cam') + '</span><span class="row-text"><b></b><small></small></span>' +
-        '<svg class="chev" aria-hidden="true"><use href="icons/sprite.svg?v=15#chev"></use></svg>';
+        '<svg class="chev" aria-hidden="true"><use href="icons/sprite.svg?v=16#chev"></use></svg>';
       b.querySelector('b').textContent = names.join('、');
       b.querySelector('small').textContent = `${names.length} 支鏡頭`;
       b.addEventListener('click', () => choose(r));
@@ -237,12 +237,19 @@
       try { p.destroy(); } catch (e) { /* ignore */ }
       if (peer === p) peer = null;
     };
-    const timer = setTimeout(() => fail('找不到這組遠端配對碼的鏡頭。請確認碼是否正確，且鏡頭正在拍攝。'), 15000);
     let missing = 0;
+    let reached = false; // 已確認鏡頭存在（連線有回應）
+    let opened = false;  // 資料通道已連通
+    const MSG_NOT_FOUND = '找不到這組遠端配對碼的鏡頭。請確認碼正確，且鏡頭手機正停在拍攝畫面。';
+    const MSG_NO_ROUTE = '找到鏡頭了，但網路無法連通（可能是電信網路限制）。請稍後再試，或請家人用「分享連結」傳給你。';
+    const timer = setTimeout(() => {
+      if (opened) fail('鏡頭沒有回應，請再試一次');
+      else fail(reached || missing < C.MAX_CAMS ? MSG_NO_ROUTE : MSG_NOT_FOUND);
+    }, 25000);
     p.on('error', (err) => {
       if (err && err.type === 'peer-unavailable') {
         // 所有可能的位置都確認沒有鏡頭：不用等逾時，直接告知
-        if (++missing >= C.MAX_CAMS) fail('找不到這組遠端配對碼的鏡頭。請確認碼是否正確，且鏡頭正在拍攝。');
+        if (++missing >= C.MAX_CAMS) fail(MSG_NOT_FOUND);
         return;
       }
       if (err && err.type === 'webrtc') return;
@@ -255,6 +262,11 @@
         try { conn = p.connect(`${base}-${n}`, { serialization: 'json', reliable: true }); } catch (e) { conn = null; }
         if (!conn) continue;
         let sent = false;
+        conn.on('open', () => { opened = true; reached = true; });
+        conn.on('iceStateChanged', (st) => {
+          reached = true; // 收到對方的連線資訊，代表鏡頭存在
+          if (st === 'failed' && !opened && sid === searchId) fail(MSG_NO_ROUTE);
+        });
         conn.on('data', async (m) => {
           if (sid !== searchId || handled || !m || typeof m !== 'object') return;
           if (m.t === 'rhello' && typeof m.nonce === 'string' && m.nonce.length <= 64 && !sent) {
