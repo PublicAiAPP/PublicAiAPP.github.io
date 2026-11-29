@@ -383,3 +383,10 @@ body.alarming .dock { visibility: hidden; }
 @keyframes alarmPulse { 50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 0 8px color-mix(in srgb, var(--red) 30%, transparent); } }
 .motion-level { display: block; margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--label2); font-variant-numeric: tabular-nums; }
 .motion-level.hot { color: #fff; background: var(--red); }
+/* 遠端配對碼 */
+.remote-box { margin: 10px 0 0; padding: 12px 14px; border-radius: 18px; background: var(--fill); display: flex; flex-direction: column; gap: 4px; }
+.remote-box span { font-size: 13px; color: var(--label2); }
+.remote-code { font: 700 22px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 1.5px; color: var(--label); -webkit-user-select: all; user-select: all; }
+.note .remote-code { font-size: 15px; letter-spacing: .5px; }
+.link-btn { background: transparent; min-height: 40px; padding: 8px 4px; font-size: 15px; width: 100%; }
+.remote-input { letter-spacing: 3px; text-indent: 0; font-size: 26px; text-transform: uppercase; }

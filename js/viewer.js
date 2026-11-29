@@ -629,6 +629,12 @@
   el.btnLog.addEventListener('click', () => { unseen = 0; renderLog(); openModal(el.logModal); });
   el.btnClearLog.addEventListener('click', () => { log.length = 0; unseen = 0; renderLog(); });
   C.pinFromKey(key).then((p) => { const x = $('#sharePin'); if (x) x.textContent = p; });
+  C.remoteCodeFromKey(key).then((c) => {
+    document.querySelectorAll('.remote-code').forEach((x) => { x.textContent = C.formatRemoteCode(c); });
+  });
+  $('#btnShareLink').addEventListener('click', () => {
+    C.shareLink(C.pageUrl('viewer.html', key), '點連結就能一起監看（連結等於鑰匙，請只傳給信任的人）');
+  });
   el.btnShare.addEventListener('click', () => {
     el.qrBox.innerHTML = C.qrSvg(C.pageUrl('viewer.html', key));
     openModal(el.shareModal);

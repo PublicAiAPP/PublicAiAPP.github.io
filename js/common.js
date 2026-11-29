@@ -321,6 +321,38 @@ window.IPCam = (function () {
     return String(parseInt(h.slice(0, 8), 16) % 10000).padStart(4, '0');
   }
 
+  // ---- 遠端配對碼：任何網路都能用，12 碼（60 位元）無法用猜的 ----
+  const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // 去掉容易看錯的 I、L、O、U
+  async function remoteCodeFromKey(key) {
+    const b = new Uint8Array(await crypto.subtle.digest('SHA-256', enc('ipcam-remote:' + key)));
+    let out = '';
+    let val = 0;
+    let bits = 0;
+    for (let i = 0; i < b.length && out.length < 12; i++) {
+      val = ((val << 8) | b[i]) & 0xffff;
+      bits += 8;
+      while (bits >= 5 && out.length < 12) { out += B32[(val >> (bits - 5)) & 31]; bits -= 5; }
+    }
+    return out;
+  }
+  function normalizeRemoteCode(s) {
+    return String(s || '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1')
+      .split('').filter((c) => B32.includes(c)).join('');
+  }
+  const formatRemoteCode = (c) => (c.match(/.{1,4}/g) || []).join('-');
+  // 配對伺服器只看得到雜湊後的代號，看不到配對碼本身
+  async function remoteLobbyBase(code) { return 'ipcam-rlobby-' + (await sha256Hex('ipcam-rlobby:' + code)).slice(0, 24); }
+
+  // ---- 分享連結（iPhone 分享選單；不支援時改為複製） ----
+  async function shareLink(url, text) {
+    if (navigator.share) {
+      try { await navigator.share({ title: '家用監視器', text, url }); return; } catch (e) {
+        if (e && e.name === 'AbortError') return; // 使用者取消
+      }
+    }
+    try { await navigator.clipboard.writeText(url); toast('已複製連結'); } catch (e) { toast('無法分享，請改用 QR Code'); }
+  }
+
   function isPrivateAddr(a) {
     if (!a) return false;
     a = String(a).toLowerCase();
@@ -357,7 +389,7 @@ window.IPCam = (function () {
   }
 
   // ---- 圖示（icons/sprite.svg） ----
-  const ICON_URL = 'icons/sprite.svg?v=14';
+  const ICON_URL = 'icons/sprite.svg?v=15';
   const icon = (name, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="${ICON_URL}#${name}"></use></svg>`;
   function setIcon(elm, name) {
     const u = elm && elm.querySelector('use');
@@ -365,7 +397,7 @@ window.IPCam = (function () {
   }
 
   // ---- 版本更新：避免主畫面 App／瀏覽器一直顯示快取的舊版 ----
-  const APP_VERSION = 14; // 每次發布時與 version.json 一起調整
+  const APP_VERSION = 15; // 每次發布時與 version.json 一起調整
   let updateNotified = false;
   async function latestVersion() {
     try {
@@ -403,6 +435,7 @@ window.IPCam = (function () {
     MAX_CAMS, MAX_VIEWERS, PROTOCOL, $, peerOptions, newKey, randomId, isValidKey, roomIdFromKey,
     camPeerId, slotFromPeerId, hmacHex, safeEqual, readHashKey, setHashKey, pageUrl, store, qrSvg,
     toast, wake, unlockAudio, alarm, envProblem, fmtTime, escapeHtml,
+    remoteCodeFromKey, normalizeRemoteCode, formatRemoteCode, remoteLobbyBase, shareLink,
     autoUpdate, icon, setIcon, MOTION_W, MOTION_BLOCK, motionParams, motionBlocks, LOBBY_SLOTS, getNetworkIds, netIdOf, netCode, lobbyBase, lobbyPeerId, roomTag, pinFromKey, connectionIsLocal,
   };
 })();

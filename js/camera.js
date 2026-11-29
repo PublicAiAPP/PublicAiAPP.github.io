@@ -628,6 +628,60 @@
     });
   }
 
+  // ---- 遠端配對碼：任何網路都能加入（碼夠長，無法猜測；還要再證明知道碼才交付密鑰） ----
+  const remoteCode = await C.remoteCodeFromKey(key);
+  const remote = { base: await C.remoteLobbyBase(remoteCode), peer: null, timer: null };
+  document.querySelectorAll('.remote-code').forEach((x) => { x.textContent = C.formatRemoteCode(remoteCode); });
+
+  function startRemoteLobby(n) {
+    clearTimeout(remote.timer);
+    remote.timer = null;
+    if (remote.peer) killPeer(remote.peer);
+    const p = new window.Peer(`${remote.base}-${n}`, C.peerOptions());
+    remote.peer = p;
+    const retry = (delay) => {
+      if (remote.peer !== p || p.__dead || remote.timer) return;
+      remote.timer = setTimeout(() => startRemoteLobby(1), delay);
+    };
+    p.on('connection', (conn) => onRemoteConn(conn));
+    p.on('call', (c) => { try { c.close(); } catch (e) { /* ignore */ } });
+    p.on('disconnected', () => retry(15000));
+    p.on('error', (err) => {
+      if (remote.peer !== p || p.__dead) return;
+      const t = err && err.type;
+      if (t === 'peer-unavailable' || t === 'webrtc') return;
+      if (t === 'unavailable-id' && n < C.MAX_CAMS) { startRemoteLobby(n + 1); return; } // 同房間其他鏡頭已占用
+      retry(t === 'unavailable-id' ? 60000 : 15000);
+    });
+  }
+
+  let remoteConns = 0;
+  function onRemoteConn(conn) {
+    if (remoteConns >= 4) { conn.on('open', () => setTimeout(() => conn.close(), 300)); return; }
+    remoteConns++;
+    const nonce = C.randomId();
+    let done = false;
+    const closeTimer = setTimeout(() => conn.close(), 60000);
+    const cleanup = () => { if (done) return; done = true; remoteConns--; clearTimeout(closeTimer); };
+    conn.on('close', cleanup);
+    conn.on('error', cleanup);
+    conn.on('open', () => safeSend(conn, { t: 'rhello', nonce, tag, name: displayName(), p: C.PROTOCOL }));
+    let checking = false;
+    conn.on('data', async (msg) => {
+      if (!msg || msg.t !== 'rjoin' || checking || typeof msg.mac !== 'string') return;
+      checking = true;
+      const expect = await C.hmacHex(remoteCode, nonce + '|' + conn.peer);
+      if (C.safeEqual(expect, msg.mac)) {
+        safeSend(conn, { t: 'key', key });
+        C.toast('有裝置用遠端配對碼加入了');
+        setTimeout(() => conn.close(), 3000);
+      } else {
+        safeSend(conn, { t: 'bad' });
+        setTimeout(() => conn.close(), 500);
+      }
+    });
+  }
+
   // ---- 介面 ----
   function openModal(m) { m.classList.remove('hidden'); }
   function closeModal(m) { m.classList.add('hidden'); }
@@ -646,12 +700,15 @@
       ? '用「相機」App 掃描即可監看'
       : '用另一支 iPhone 掃描，加入成為鏡頭';
     el.qrModal.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === qrTab));
+    $('#remoteBox').classList.toggle('hidden', qrTab !== 'view');
+    el.pinNote.classList.toggle('hidden', qrTab !== 'view');
   }
   el.qrModal.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { qrTab = b.dataset.tab; renderQR(); }));
   el.btnQR.addEventListener('click', () => { renderQR(); openModal(el.qrModal); });
-  el.btnCopy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(el.qrBox.dataset.url); C.toast('已複製連結'); }
-    catch (e) { C.toast('無法複製，請直接掃描 QR Code'); }
+  el.btnCopy.addEventListener('click', () => {
+    C.shareLink(el.qrBox.dataset.url, qrTab === 'view'
+      ? '點連結就能一起監看（連結等於鑰匙，請只傳給信任的人）'
+      : '點連結把這支手機加入成為鏡頭');
   });
 
   el.btnSettings.addEventListener('click', () => openModal(el.settingsModal));
@@ -734,12 +791,14 @@
     orderIdx = 0;
     createPeer(order[0]);
     startLobby();
+    startRemoteLobby(1);
     renderQR();
     openModal(el.qrModal);
   });
 
   window.addEventListener('pagehide', () => {
     try { if (state.peer) state.peer.destroy(); } catch (e) { /* ignore */ }
-    try { if (lobby.peer) lobby.peer.destroy(); } catch (e) { /* ignore */ }
+    lobby.entries.forEach((e) => { try { if (e.peer) e.peer.destroy(); } catch (err) { /* ignore */ } });
+    try { if (remote.peer) remote.peer.destroy(); } catch (e) { /* ignore */ }
   });
 })();

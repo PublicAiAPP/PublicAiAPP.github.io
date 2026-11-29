@@ -7,6 +7,8 @@
     btn: $('#goJoin'), modal: $('#joinModal'), status: $('#joinStatus'), spinner: $('#joinSpinner'),
     list: $('#roomList'), pinForm: $('#pinForm'), pinRoom: $('#pinRoom'), pinInput: $('#pinInput'),
     pinError: $('#pinError'), btnPinBack: $('#btnPinBack'), btnRetry: $('#btnRetry'), btnClose: $('#btnJoinClose'),
+    btnRemote: $('#btnRemote'), remoteForm: $('#remoteForm'), remoteInput: $('#remoteInput'),
+    remoteError: $('#remoteError'), btnRemoteBack: $('#btnRemoteBack'),
   };
   if (!el.btn) return;
   C.autoUpdate(() => el.modal.classList.contains('hidden'));
@@ -35,6 +37,8 @@
 
   function showList() {
     el.pinForm.classList.add('hidden');
+    el.remoteForm.classList.add('hidden');
+    el.btnRemote.classList.remove('hidden');
     el.list.classList.remove('hidden');
     renderRooms();
   }
@@ -48,7 +52,7 @@
       b.className = 'room';
       const names = [...r.names.values()];
       b.innerHTML = '<span class="row-icon blue">' + C.icon('cam') + '</span><span class="row-text"><b></b><small></small></span>' +
-        '<svg class="chev" aria-hidden="true"><use href="icons/sprite.svg?v=14#chev"></use></svg>';
+        '<svg class="chev" aria-hidden="true"><use href="icons/sprite.svg?v=15#chev"></use></svg>';
       b.querySelector('b').textContent = names.join('、');
       b.querySelector('small').textContent = `${names.length} 支鏡頭`;
       b.addEventListener('click', () => choose(r));
@@ -59,6 +63,7 @@
   function choose(r) {
     chosen = r;
     el.list.classList.add('hidden');
+    el.btnRemote.classList.add('hidden');
     el.pinForm.classList.remove('hidden');
     el.pinRoom.textContent = [...r.names.values()].join('、');
     el.pinError.textContent = '';
@@ -160,10 +165,10 @@
           setStatus('選擇房間', false);
         } else {
           setStatus(notLocal
-            ? '請連上與鏡頭相同的 Wi-Fi，或改用 QR Code'
+            ? '你和鏡頭不在同一個 Wi-Fi\n人在外面請點下方「輸入遠端配對碼」'
             : (C.isValidKey(C.store.get('view.key', null))
-              ? '找不到鏡頭\n「加入監看」只能在同一個 Wi-Fi 使用\n已配對過，請關閉後點「繼續監看」'
-              : `找不到鏡頭\n請確認鏡頭正在拍攝、兩台連同一個 Wi-Fi\n網路代碼 ${codes}`), false);
+              ? '找不到鏡頭\n已配對過，請關閉後點「繼續監看」\n或點下方「輸入遠端配對碼」'
+              : `找不到鏡頭\n請確認鏡頭正在拍攝、兩台連同一個 Wi-Fi\n人在外面請點下方「輸入遠端配對碼」\n網路代碼 ${codes}`), false);
           el.btnRetry.classList.remove('hidden');
         }
       }, 8000);
@@ -188,6 +193,88 @@
     el.pinInput.value = el.pinInput.value.replace(/\D/g, '').slice(0, 4);
   });
   el.btnPinBack.addEventListener('click', () => { chosen = null; pending = null; showList(); setStatus('選擇房間', false); });
+  // ---- 遠端配對碼：不在同一個 Wi-Fi 也能加入 ----
+  function showRemote() {
+    cleanup();
+    el.list.classList.add('hidden');
+    el.pinForm.classList.add('hidden');
+    el.btnRetry.classList.add('hidden');
+    el.btnRemote.classList.add('hidden');
+    el.remoteForm.classList.remove('hidden');
+    el.remoteError.textContent = '';
+    setStatus('輸入鏡頭畫面上的 12 碼遠端配對碼', false);
+    setTimeout(() => el.remoteInput.focus(), 50);
+  }
+  el.remoteInput.addEventListener('input', () => {
+    el.remoteInput.value = C.formatRemoteCode(C.normalizeRemoteCode(el.remoteInput.value).slice(0, 12));
+    el.remoteError.textContent = '';
+  });
+  el.btnRemote.addEventListener('click', showRemote);
+  el.btnRemoteBack.addEventListener('click', search);
+  el.remoteForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = C.normalizeRemoteCode(el.remoteInput.value);
+    if (code.length !== 12) { el.remoteError.textContent = '請輸入完整的 12 碼'; return; }
+    joinRemote(code);
+  });
+
+  async function joinRemote(code) {
+    cleanup();
+    const sid = searchId;
+    el.remoteError.textContent = '';
+    setStatus('連線中…', true);
+    const base = await C.remoteLobbyBase(code);
+    if (sid !== searchId) return;
+    const p = new window.Peer(C.peerOptions());
+    peer = p;
+    let handled = false;
+    const fail = (msg) => {
+      if (sid !== searchId || handled) return;
+      handled = true;
+      clearTimeout(timer);
+      setStatus('輸入鏡頭畫面上的 12 碼遠端配對碼', false);
+      el.remoteError.textContent = msg;
+      try { p.destroy(); } catch (e) { /* ignore */ }
+      if (peer === p) peer = null;
+    };
+    const timer = setTimeout(() => fail('找不到這組遠端配對碼的鏡頭。請確認碼是否正確，且鏡頭正在拍攝。'), 15000);
+    let missing = 0;
+    p.on('error', (err) => {
+      if (err && err.type === 'peer-unavailable') {
+        // 所有可能的位置都確認沒有鏡頭：不用等逾時，直接告知
+        if (++missing >= C.MAX_CAMS) fail('找不到這組遠端配對碼的鏡頭。請確認碼是否正確，且鏡頭正在拍攝。');
+        return;
+      }
+      if (err && err.type === 'webrtc') return;
+      if (!p.open) fail('無法連線，請重試');
+    });
+    p.on('open', () => {
+      if (sid !== searchId) return;
+      for (let n = 1; n <= C.MAX_CAMS; n++) {
+        let conn;
+        try { conn = p.connect(`${base}-${n}`, { serialization: 'json', reliable: true }); } catch (e) { conn = null; }
+        if (!conn) continue;
+        let sent = false;
+        conn.on('data', async (m) => {
+          if (sid !== searchId || handled || !m || typeof m !== 'object') return;
+          if (m.t === 'rhello' && typeof m.nonce === 'string' && m.nonce.length <= 64 && !sent) {
+            sent = true;
+            const mac = await C.hmacHex(code, m.nonce + '|' + p.id);
+            try { conn.send({ t: 'rjoin', mac }); } catch (e) { /* ignore */ }
+          } else if (m.t === 'key' && C.isValidKey(m.key)) {
+            handled = true;
+            clearTimeout(timer);
+            C.store.set('view.key', m.key);
+            setStatus('配對成功', true);
+            location.href = 'viewer.html#k=' + m.key;
+          } else if (m.t === 'bad') {
+            fail('遠端配對碼不正確');
+          }
+        });
+      }
+    });
+  }
+
   el.btnRetry.addEventListener('click', search);
   el.btn.addEventListener('click', () => { el.modal.classList.remove('hidden'); search(); });
   const close = () => { el.modal.classList.add('hidden'); cleanup(); };
